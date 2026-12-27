@@ -36,6 +36,20 @@ pipeline {
             }
         }
 
+        stage('Code Build') {
+            steps {
+                sh '''
+                    set -e
+                    for service in ui cart orders; do
+                        docker build --target build-env -t laibausman/retail-$service:$BUILD_NUMBER src/$service
+                    done
+                    docker build --target build-env -t laibausman/retail-catalog:$BUILD_NUMBER src/catalog
+                    docker build --target build -t laibausman/retail-checkout:$BUILD_NUMBER src/checkout
+                    echo 'All five microservices compiled successfully.'
+                '''
+            }
+        }
+
         stage('UI Unit Tests') {
             steps {
                 dir('src/ui') {
