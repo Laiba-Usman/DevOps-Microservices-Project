@@ -118,6 +118,32 @@ pipeline {
             }
         }
 
+        stage('Selenium Functional Testing') {
+            environment {
+                APP_URL = 'http://172.31.9.228:5000/'
+                SELENIUM_URL = 'http://127.0.0.1:4444'
+            }
+            steps {
+                sh '''
+                    set -e
+                    mkdir -p functional-tests/reports
+
+                    /var/lib/jenkins/selenium-venv/bin/pytest \
+                        -v functional-tests \
+                        --junitxml=functional-tests/reports/selenium-results.xml
+                '''
+            }
+            post {
+                always {
+                    junit allowEmptyResults: true,
+                        testResults: 'functional-tests/reports/selenium-results.xml'
+
+                    archiveArtifacts artifacts: 'functional-tests/screenshots/*.png',
+                        allowEmptyArchive: true
+                }
+            }
+        }
+
         stage('Deploy to Kubernetes') {
             steps {
                 sh '''
