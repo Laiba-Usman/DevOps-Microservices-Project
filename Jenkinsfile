@@ -2,6 +2,14 @@
 pipeline {
     agent any
 
+    parameters {
+        booleanParam(
+            name: 'PERFORM_CLEANUP',
+            defaultValue: false,
+            description: 'Enable to remove Retail Store application and monitoring resources after a 2-minute delay.'
+        )
+    }
+
     environment {
         DOCKERHUB_USER = 'laibausman'
         IMAGE_TAG = "${BUILD_NUMBER}"
@@ -175,6 +183,35 @@ pipeline {
                     kubectl rollout status deployment/checkout --timeout=300s
 
                     echo "All five microservices deployed successfully."
+                '''
+            }
+        }
+        stage('Cleanup') {
+            when {
+                expression { params.PERFORM_CLEANUP }
+            }
+            steps {
+                echo 'Cleanup enabled. Waiting 2 minutes before resource removal...'
+                sleep time: 2, unit: 'MINUTES'
+
+                sh '''
+                    set +e
+
+                    echo "Removing Retail Store Kubernetes resources..."
+                    kubectl delete -f kubernetes/retail-store-kubernetes.yaml --ignore-not-found=true
+                    kubectl delete hpa ui --ignore-not-found=true
+                    kubectl delete pvc catalog-mysql-data orders-postgresql-data orders-rabbitmq-data -n default --ignore-not-found=true
+
+                    echo "Removing Prometheus and Grafana..."
+                    helm uninstall prometheus -n monitoring
+                    kubectl delete namespace monitoring --ignore-not-found=true
+
+                    echo "Removing Retail Store Docker images..."
+                    for service in ui cart catalog orders checkout; do
+                        docker images -q "laibausman/retail-$service" | sort -u | xargs -r docker image rm -f
+                    done
+
+                    echo "Application and monitoring cleanup completed."
                 '''
             }
         }
