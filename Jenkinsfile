@@ -1,9 +1,11 @@
+
 pipeline {
     agent any
 
     environment {
         DOCKERHUB_USER = 'laibausman'
         IMAGE_TAG = "${BUILD_NUMBER}"
+        KUBECONFIG = '/var/lib/jenkins/.kube/config'
     }
 
     stages {
@@ -72,6 +74,7 @@ pipeline {
             steps {
                 sh '''
                     set -e
+
                     for service in ui cart catalog orders checkout; do
                         docker build \
                           -t laibausman/retail-$service:$BUILD_NUMBER \
@@ -91,6 +94,7 @@ pipeline {
                 )]) {
                     sh '''
                         set -e
+
                         echo "$DH_TOKEN" | docker login \
                           -u "$DH_USER" --password-stdin
 
@@ -113,12 +117,48 @@ pipeline {
                 '''
             }
         }
+
+        stage('Deploy to Kubernetes') {
+            steps {
+                sh '''
+                    set -e
+
+                    echo "Deploying microservices to Kubernetes..."
+
+                    kubectl set image deployment/ui \
+                        ui=laibausman/retail-ui:${BUILD_NUMBER}
+
+                    kubectl set image deployment/carts \
+                        carts=laibausman/retail-cart:${BUILD_NUMBER}
+
+                    kubectl set image deployment/catalog \
+                        catalog=laibausman/retail-catalog:${BUILD_NUMBER}
+
+                    kubectl set image deployment/orders \
+                        orders=laibausman/retail-orders:${BUILD_NUMBER}
+
+                    kubectl set image deployment/checkout \
+                        checkout=laibausman/retail-checkout:${BUILD_NUMBER}
+
+                    echo "Waiting for rollout completion..."
+
+                    kubectl rollout status deployment/ui --timeout=300s
+                    kubectl rollout status deployment/carts --timeout=300s
+                    kubectl rollout status deployment/catalog --timeout=300s
+                    kubectl rollout status deployment/orders --timeout=300s
+                    kubectl rollout status deployment/checkout --timeout=300s
+
+                    echo "All five microservices deployed successfully."
+                '''
+            }
+        }
     }
 
     post {
         success {
-            echo 'All unit tests passed and five microservice images were pushed successfully.'
+            echo 'All unit tests passed, five Docker images pushed, and Kubernetes deployment completed successfully.'
         }
+
         failure {
             echo 'Pipeline failed. Check the stage console output.'
         }
