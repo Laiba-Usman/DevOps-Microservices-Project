@@ -26,6 +26,48 @@ pipeline {
             }
         }
 
+        stage('UI Unit Tests') {
+            steps {
+                dir('src/ui') {
+                    sh './mvnw -B -Dtest=AsciiArtWebFilterTest,TopologyServiceTest test'
+                }
+            }
+            post {
+                always {
+                    junit allowEmptyResults: false,
+                        testResults: 'src/ui/target/surefire-reports/TEST-*.xml'
+                }
+            }
+        }
+
+        stage('Cart Unit Tests') {
+            steps {
+                dir('src/cart') {
+                    sh './mvnw -B -Dtest=CartsControllerTests test'
+                }
+            }
+            post {
+                always {
+                    junit allowEmptyResults: false,
+                        testResults: 'src/cart/target/surefire-reports/TEST-*.xml'
+                }
+            }
+        }
+
+        stage('Orders Unit Tests') {
+            steps {
+                dir('src/orders') {
+                    sh './mvnw -B -Dtest=OrdersMetricsTests test'
+                }
+            }
+            post {
+                always {
+                    junit allowEmptyResults: false,
+                        testResults: 'src/orders/target/surefire-reports/TEST-*.xml'
+                }
+            }
+        }
+
         stage('Docker Image Build') {
             steps {
                 sh '''
@@ -75,7 +117,7 @@ pipeline {
 
     post {
         success {
-            echo 'All five microservice images built and pushed successfully.'
+            echo 'All unit tests passed and five microservice images were pushed successfully.'
         }
         failure {
             echo 'Pipeline failed. Check the stage console output.'
